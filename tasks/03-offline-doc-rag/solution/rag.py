@@ -7,6 +7,8 @@ Solo librería estándar. El LLM (`--llm-url`) es opcional; sin él funciona en 
 from __future__ import annotations
 
 import argparse
+import http.client
+import ipaddress
 import json
 import os
 import re
@@ -137,7 +139,10 @@ def search(db: Path, question: str, top_k: int) -> tuple[str, list[dict[str, Any
         raise RagError(f"No existe el índice: {db} (ejecuta primero `index`)")
     conn = connect(db)
     try:
-        root = conn.execute("SELECT value FROM meta WHERE key='source_root'").fetchone()[0]
+        row = conn.execute("SELECT value FROM meta WHERE key='source_root'").fetchone()
+        if row is None:
+            raise RagError("Índice inválido o incompleto: falta metadato 'source_root'")
+        root = row[0]
         rows = conn.execute(
             """SELECT c.file_path, c.start_line, c.end_line, c.text, bm25(chunks_fts) AS rank
                FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid
@@ -164,9 +169,30 @@ def cite(r: dict[str, Any]) -> str:
     return f"[{r['file_path']}:L{r['start_line']}-L{r['end_line']}]"
 
 
+def _is_loopback_host(host: str | None) -> bool:
+    if not host:
+        return False
+    h = host.strip().lower()
+    if h == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+class _LoopbackDirectProxyHandler(urllib.request.ProxyHandler):
+    # Evita enviar llamadas a LLM local (127.0.0.1/localhost) a HTTP_PROXY.
+    def proxy_open(self, req, proxy, type):
+        if _is_loopback_host(urllib.parse.urlsplit(req.full_url).hostname):
+            return None
+        return super().proxy_open(req, proxy, type)
+
+
 def ask_llm(llm_url: str, model: str, question: str, results: list[dict[str, Any]], timeout: float) -> str:
     url = llm_url.rstrip("/") + "/chat/completions"
-    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise RagError(f"URL no permitida (solo http/https): {llm_url!r}")
     context = "\n\n".join(f"<fragmento cita=\"{cite(r)}\">\n{r['snippet']}\n</fragmento>" for r in results)
     messages = [
@@ -178,10 +204,11 @@ def ask_llm(llm_url: str, model: str, question: str, results: list[dict[str, Any
     ]
     req = urllib.request.Request(url, method="POST", headers={"Content-Type": "application/json"},
                                  data=json.dumps({"model": model, "messages": messages, "temperature": 0}).encode())
+    opener = urllib.request.build_opener(_LoopbackDirectProxyHandler())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             return str(json.loads(resp.read())["choices"][0]["message"]["content"])
-    except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         raise RagError(f"El LLM no respondió correctamente en {llm_url}: {exc}") from exc
 
 
@@ -238,14 +265,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     if args.format == "json":
         out = {"question": args.question, "source_root": root, "answer": answer, "results": results}
         if llm_error:
             out["llm_error"] = llm_error
-        sys.stdout.reconfigure(encoding="utf-8")
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
-        sys.stdout.reconfigure(encoding="utf-8")
         print(render_markdown(args.question, results, answer))
     return 0
 

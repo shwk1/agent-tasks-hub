@@ -7,6 +7,8 @@ Solo librería estándar. `--mock` ejecuta el flujo completo sin red.
 from __future__ import annotations
 
 import argparse
+import http.client
+import ipaddress
 import json
 import re
 import sys
@@ -37,15 +39,32 @@ def is_valid_url(url: Any) -> bool:
     return parts.scheme.lower() in ALLOWED_SCHEMES and bool(parts.hostname)
 
 
+def _is_loopback_host(host: str | None) -> bool:
+    if not host:
+        return False
+    h = host.strip().lower()
+    if h == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+class _LoopbackDirectProxyHandler(urllib.request.ProxyHandler):
+    # Servicios locales (127.0.0.1/localhost/::1) no deben desviarse a HTTP_PROXY.
+    def proxy_open(self, req, proxy, type):
+        if _is_loopback_host(urllib.parse.urlsplit(req.full_url).hostname):
+            return None
+        return super().proxy_open(req, proxy, type)
+
+
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
     # urllib por defecto también sigue redirecciones a ftp://; solo permitimos http(s).
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not is_valid_url(newurl):
             raise urllib.error.URLError(f"redirección bloqueada a esquema no permitido: {newurl!r}")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-_OPENER = urllib.request.build_opener(_SafeRedirect)
 
 
 def http_json(url: str, timeout: float, payload: dict[str, Any] | None = None) -> Any:
@@ -59,7 +78,8 @@ def http_json(url: str, timeout: float, payload: dict[str, Any] | None = None) -
                  "User-Agent": "local-research-agent/1.0"},
         method="POST" if data is not None else "GET",
     )
-    with _OPENER.open(req, timeout=timeout) as resp:
+    opener = urllib.request.build_opener(_LoopbackDirectProxyHandler(), _SafeRedirect)
+    with opener.open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -72,7 +92,7 @@ def search_searxng(base_url: str, query: str, timeout: float) -> list[dict[str, 
         data = http_json(url, timeout)
     except ResearchError:
         raise
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
         raise ResearchError(f"SearXNG no responde en {base_url}: {exc}") from exc
     results = data.get("results") if isinstance(data, dict) else None
     if not isinstance(results, list):
@@ -141,10 +161,26 @@ def call_llm(llm_url: str, model: str, messages: list[dict[str, str]], timeout: 
         return str(data["choices"][0]["message"]["content"])
     except ResearchError:
         raise
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
         raise ResearchError(f"El LLM no responde en {llm_url}: {exc}") from exc
     except (KeyError, IndexError, TypeError) as exc:
         raise ResearchError(f"Respuesta del LLM con formato inesperado: {exc}") from exc
+
+
+def _valid_citations(raw: Any, n_sources: int) -> list[int]:
+    if not isinstance(raw, list):
+        return []
+    out: set[int] = set()
+    for item in raw:
+        if isinstance(item, bool):
+            continue
+        try:
+            idx = int(item)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= idx <= n_sources:
+            out.add(idx)
+    return sorted(out)
 
 
 def parse_synthesis(text: str, n_sources: int) -> dict[str, Any]:
@@ -152,11 +188,20 @@ def parse_synthesis(text: str, n_sources: int) -> dict[str, Any]:
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
     try:
         data = json.loads(cleaned)
-        summary = _one_line(str(data.get("summary", "")))
+        if not isinstance(data, dict):
+            raise TypeError("se esperaba objeto JSON")
+        summary = _one_line(str(data.get("summary") or ""))
+        raw_findings = data.get("findings")
+        if raw_findings is None:
+            raw_findings = []
+        if not isinstance(raw_findings, list):
+            raise TypeError("findings debe ser una lista")
         findings = []
-        for f in data.get("findings", []):
-            cites = sorted({int(c) for c in f.get("citations", []) if 1 <= int(c) <= n_sources})
-            findings.append({"text": _one_line(str(f.get("text", ""))), "citations": cites})
+        for f in raw_findings:
+            if not isinstance(f, dict):
+                continue
+            cites = _valid_citations(f.get("citations", []), n_sources)
+            findings.append({"text": _one_line(str(f.get("text") or "")), "citations": cites})
         return {"summary": summary, "findings": [f for f in findings if f["text"]]}
     except (ValueError, TypeError, AttributeError):
         # Texto libre: conservamos citas válidas y eliminamos las que no existen.

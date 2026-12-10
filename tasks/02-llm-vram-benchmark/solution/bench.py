@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import http.client
+import ipaddress
 import json
 import math
 import shutil
@@ -88,9 +90,30 @@ class VramMonitor:
 # ---------------------------------------------------------------- corrida real
 
 
+def _is_loopback_host(host: str | None) -> bool:
+    if not host:
+        return False
+    h = host.strip().lower()
+    if h == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+class _LoopbackDirectProxyHandler(urllib.request.ProxyHandler):
+    # Evita enviar llamadas a llama-server/Ollama local (127.0.0.1/localhost) a HTTP_PROXY.
+    def proxy_open(self, req, proxy, type):
+        if _is_loopback_host(urllib.parse.urlsplit(req.full_url).hostname):
+            return None
+        return super().proxy_open(req, proxy, type)
+
+
 def stream_chat(llm_url: str, model: str, prompt: str, max_tokens: int, timeout: float) -> dict[str, Any]:
     url = llm_url.rstrip("/") + "/chat/completions"
-    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise BenchError(f"URL no permitida (solo http/https): {llm_url!r}")
     payload = {
         "model": model,
@@ -102,12 +125,13 @@ def stream_chat(llm_url: str, model: str, prompt: str, max_tokens: int, timeout:
     }
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json", "Accept": "text/event-stream"})
+    opener = urllib.request.build_opener(_LoopbackDirectProxyHandler())
     t0 = time.perf_counter()
     t_first: float | None = None
     chunks = 0
     usage_tokens: int | None = None
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             for raw in resp:
                 line = raw.decode("utf-8", errors="replace").strip()
                 if not line.startswith("data:"):
@@ -120,15 +144,16 @@ def stream_chat(llm_url: str, model: str, prompt: str, max_tokens: int, timeout:
                 except ValueError:
                     continue
                 usage = obj.get("usage") or {}
-                if isinstance(usage.get("completion_tokens"), int):
-                    usage_tokens = usage["completion_tokens"]
+                comp_tokens = usage.get("completion_tokens")
+                if isinstance(comp_tokens, int) and not isinstance(comp_tokens, bool):
+                    usage_tokens = comp_tokens
                 for choice in obj.get("choices") or []:
                     delta = choice.get("delta") or {}
                     if delta.get("content") or delta.get("reasoning_content"):
                         if t_first is None:
                             t_first = time.perf_counter()
                         chunks += 1
-    except (urllib.error.URLError, OSError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
         raise BenchError(f"El servidor LLM no responde en {llm_url}: {exc}") from exc
     t_end = time.perf_counter()
     if t_first is None:
@@ -263,6 +288,9 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     if args.runs < 1:
         print("error: --runs debe ser >= 1", file=sys.stderr)
+        return 2
+    if args.max_tokens < 1 or args.timeout <= 0:
+        print("error: --max-tokens debe ser >= 1 y --timeout > 0", file=sys.stderr)
         return 2
     try:
         report = benchmark(args)

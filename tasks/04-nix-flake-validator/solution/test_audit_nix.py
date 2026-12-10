@@ -54,8 +54,9 @@ class TestGeneratedSecrets(unittest.TestCase):
     """Tokens reales en forma se generan aquí para no versionarlos en fixtures."""
 
     def test_github_tokens_and_private_keys(self):
-        gh = "gh" + "p_" + "A" * 36
-        pk_header = "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
+        # Construido en tiempo de ejecución para que el bytecode .pyc no dispare validate_tasks.py.
+        gh = "".join(["ghp", "_", "A" * 36])
+        pk_header = "".join(["-----BEGIN ", "OPENSSH ", "PRIVATE KEY-----"])
         text = (
             "{\n"
             f'  services.ci.token = "{gh}";\n'

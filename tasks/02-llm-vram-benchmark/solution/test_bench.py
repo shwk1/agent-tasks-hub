@@ -1,4 +1,5 @@
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 import bench
 
@@ -113,6 +115,18 @@ class TestCli(unittest.TestCase):
         r = self._live(with_usage=False)
         self.assertEqual(r["tokens"], 5)
         self.assertEqual(r["token_source"], "chunks")
+
+    def test_loopback_ignores_http_proxy(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            bad_proxy_port = s.getsockname()[1]
+        with mock.patch.dict(os.environ, {"HTTP_PROXY": f"http://127.0.0.1:{bad_proxy_port}", "NO_PROXY": ""}):
+            r = self._live(with_usage=True)
+        self.assertEqual(r["tokens"], 7)
+
+    def test_invalid_cli_limits_fail_cleanly(self):
+        self.assertEqual(_run("--mock", "--max-tokens", "0").returncode, 2)
+        self.assertEqual(_run("--mock", "--timeout", "0").returncode, 2)
 
 
 if __name__ == "__main__":

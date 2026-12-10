@@ -1,4 +1,5 @@
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -7,6 +8,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest import mock
 
 import research
 
@@ -71,11 +73,23 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(len(research.select_sources(research.MOCK_RESULTS, 2)), 2)
 
     def test_parse_synthesis_drops_out_of_range_citations(self):
-        raw = json.dumps({"summary": "s", "findings": [{"text": "t", "citations": [1, 7]}]})
+        raw = json.dumps({"summary": "s", "findings": [{"text": "t", "citations": [1, 7, "x", True]}]})
         self.assertEqual(research.parse_synthesis(raw, 2)["findings"][0]["citations"], [1])
         free = research.parse_synthesis("Texto [1] y [9]", 2)
         self.assertIn("[1]", free["findings"][0]["text"])
         self.assertNotIn("[9]", free["findings"][0]["text"])
+
+    def test_loopback_ignores_http_proxy(self):
+        server = HTTPServer(("127.0.0.1", 0), FakeServers)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with mock.patch.dict(os.environ, {"HTTP_PROXY": f"http://127.0.0.1:{_free_port()}", "NO_PROXY": ""}):
+                results = research.search_searxng(f"http://127.0.0.1:{port}", "test", 5.0)
+            self.assertEqual(len(results), 3)
+        finally:
+            server.shutdown()
+            server.server_close()
 
     def test_prompt_marks_sources_as_untrusted(self):
         msgs = research.build_messages("q", [{"title": "t", "url": "https://x.y", "content": "c"}])

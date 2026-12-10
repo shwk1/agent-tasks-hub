@@ -1,4 +1,7 @@
 import json
+import os
+import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -6,6 +9,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest import mock
 
 import rag
 
@@ -146,6 +150,48 @@ class TestEndToEnd(unittest.TestCase):
         self.assertIsNone(data["answer"])
         self.assertTrue(data["results"])
         self.assertIn("aviso", proc.stderr)
+
+    def test_incomplete_db_fails_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_db = Path(tmp) / "empty.sqlite"
+            conn = sqlite3.connect(str(bad_db))
+            conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            conn.commit()
+            conn.close()
+            proc = _run("query", "--db", str(bad_db), "--question", "firewall")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("source_root", proc.stderr)
+
+    def test_loopback_llm_ignores_http_proxy(self):
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_POST(self):
+                out = json.dumps({"choices": [{"message": {"content": "ok [main.rs:L1-L3]"}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            bad_proxy_port = s.getsockname()[1]
+        try:
+            with mock.patch.dict(os.environ, {"HTTP_PROXY": f"http://127.0.0.1:{bad_proxy_port}", "NO_PROXY": ""}):
+                ans = rag.ask_llm(
+                    f"http://127.0.0.1:{srv.server_address[1]}/v1",
+                    "m",
+                    "tokio",
+                    [{"file_path": "main.rs", "start_line": 1, "end_line": 3, "snippet": "fn main() {}"}],
+                    5.0,
+                )
+            self.assertIn("main.rs:L1-L3", ans)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":
