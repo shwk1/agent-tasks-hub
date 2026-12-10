@@ -49,6 +49,14 @@ class TestHtmlExport(unittest.TestCase):
         html = exports.to_html(engine.analyze((FIXTURES / "journal_sample.csv").read_text(encoding="utf-8")))
         self.assertNotRegex(html, r"https?://(?!www\.w3\.org)")
 
+    def test_html_escapes_table_cell_class(self):
+        report = evil_report()
+        report["findings"][0]["severity"] = '" onclick="alert(1)'
+        html = exports.to_html(report)
+        p = Collector()
+        p.feed(html)
+        self.assertFalse([n for n, _ in p.attrs if n.startswith("on")])
+
 
 class TestMarkdownAndJson(unittest.TestCase):
     def test_markdown_neutralizes_html_and_links(self):

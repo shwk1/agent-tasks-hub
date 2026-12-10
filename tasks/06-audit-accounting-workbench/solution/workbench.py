@@ -52,7 +52,10 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     overrides: dict[str, Any] = {}
     try:
         if args.config:
-            overrides.update(json.loads(_read(args.config), parse_float=Decimal))
+            cfg_data = json.loads(_read(args.config), parse_float=Decimal)
+            if not isinstance(cfg_data, dict):
+                raise engine.InputError("el archivo de configuración debe ser un objeto JSON")
+            overrides.update(cfg_data)
         for key in ("currency", "decimal_separator", "thousands_separator", "csv_delimiter", "bank_account",
                     "match_window_days", "duplicate_window_days", "threshold", "date_format"):
             val = getattr(args, key)
@@ -73,7 +76,8 @@ def cmd_analyze(args: argparse.Namespace) -> int:
             path.write_text(fn(report, annotations), encoding="utf-8")
             wrote = True
     if not wrote:
-        sys.stdout.reconfigure(encoding="utf-8")
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
         sys.stdout.write(exports.to_json(report, annotations))
     sev = report["kpis"]["findings_by_severity"]
     print(f"Hallazgos: HIGH={sev['HIGH']} MEDIUM={sev['MEDIUM']} LOW={sev['LOW']}", file=sys.stderr)

@@ -183,7 +183,7 @@ svg .exp{fill:none;stroke:#e45756;stroke-width:2}svg text{font-size:11px;fill:#5
 
 def _html_table(headers: list[str], rows: list[list[tuple[Any, str]]]) -> str:
     head = "".join(f"<th>{e(h)}</th>" for h in headers)
-    body = "".join("<tr>" + "".join(f'<td class="{cls}">{e(v)}</td>' for v, cls in r) + "</tr>" for r in rows)
+    body = "".join("<tr>" + "".join(f'<td class="{e(cls)}">{e(v)}</td>' for v, cls in r) + "</tr>" for r in rows)
     if not rows:
         body = f'<tr><td colspan="{len(headers)}">—</td></tr>'
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"

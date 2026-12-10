@@ -41,6 +41,11 @@ class TestDecimalPrecision(unittest.TestCase):
         with self.assertRaises(engine.InputError):
             engine.make_config({"threshold": 10000.0})
 
+    def test_non_finite_decimal_rejected_in_config(self):
+        for bad in ("NaN", "Infinity", "-inf"):
+            with self.assertRaises(engine.InputError):
+                engine.make_config({"threshold": bad})
+
     def test_json_journal_never_uses_float(self):
         doc = {"lines": [
             {"entry_id": "A-1", "date": "2026-11-02", "account_code": "1", "account_name": "a", "description": "",

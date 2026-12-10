@@ -85,6 +85,15 @@ class TestDashboard(unittest.TestCase):
         self.assertIn("Todavía no hay forks registrados.", html)
         html = build({"forks": [{"full_name": "x/y", "branches": None, "touched_tasks": None}]})
         self.assertIn("x/y", html)
+        html = build({
+            "forks": [{
+                "owner": None,
+                "full_name": None,
+                "pushed_at": None,
+                "branches": [{"name": None, "ahead_by": None, "last_commit": {"message": None}}],
+            }]
+        })
+        self.assertIn("<table id=\"forks\">", html)
 
     def test_invalid_json_fails(self):
         with tempfile.TemporaryDirectory() as tmp:

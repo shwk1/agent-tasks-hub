@@ -50,7 +50,7 @@ python3 -m unittest discover -s tasks/06-audit-accounting-workbench/solution
   - Se envía una CSP estricta y `nosniff`.
   - La UI inserta datos solo con `textContent`; las exportaciones HTML escapan todo y llevan CSP `default-src 'none'`.
   - En Markdown se neutralizan HTML, enlaces y `|`.
-- **Pruebas:** 31 tests de unittest. Cubren:
+- **Pruebas:** 33 tests de unittest. Cubren:
   - Precisión decimal, separadores y JSON sin floats.
   - Partida doble, saltos, integridad y balance.
   - Conciliación 1-1, N-1, 1-N, ventana y suma no exacta.

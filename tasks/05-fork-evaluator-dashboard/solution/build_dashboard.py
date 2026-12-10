@@ -48,23 +48,23 @@ def build_rows(status: dict[str, Any]) -> list[dict[str, Any]]:
     for fk in status.get("forks") or []:
         if not isinstance(fk, dict):
             continue
-        owner = fk.get("owner") or str(fk.get("full_name", "")).split("/")[0]
+        owner = str(fk.get("owner") or str(fk.get("full_name") or "").split("/")[0])
         branches = [b for b in fk.get("branches") or [] if isinstance(b, dict)]
         active = max(branches, key=lambda b: _int(b.get("ahead_by")), default={})
-        branch = active.get("name", "")
+        branch = str(active.get("name") or "")
         fork_prs = [p for p in prs if p.get("head_ref") == f"{owner}:{branch}"] or \
-                   [p for p in prs if p.get("author") == owner or str(p.get("head_ref", "")).startswith(f"{owner}:")]
+                   [p for p in prs if p.get("author") == owner or str(p.get("head_ref") or "").startswith(f"{owner}:")]
         rows.append({
             "owner": owner,
-            "full_name": fk.get("full_name", owner),
+            "full_name": fk.get("full_name") or owner,
             "html_url": fk.get("html_url"),
             "branch": branch,
             "ahead_by": _int(active.get("ahead_by", fk.get("max_ahead_by"))),
             "task_files": _int(active.get("task_files_count")),
             "touched_tasks": [str(t) for t in fk.get("touched_tasks") or []],
-            "last_commit": (active.get("last_commit") or {}).get("message", ""),
+            "last_commit": (active.get("last_commit") or {}).get("message") or "",
             "pr": fork_prs[0] if fork_prs else None,
-            "pushed_at": fk.get("pushed_at", ""),
+            "pushed_at": str(fk.get("pushed_at") or ""),
         })
     return rows
 

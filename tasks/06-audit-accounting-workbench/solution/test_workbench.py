@@ -39,8 +39,14 @@ class TestCli(unittest.TestCase):
             self.assertTrue((Path(tmp) / "r.html").read_text(encoding="utf-8").startswith("<!DOCTYPE html>"))
 
     def test_fail_on_and_errors(self):
-        self.assertEqual(_cli("analyze", "--fixtures", "--json-out", str(Path(tempfile.gettempdir()) / "awb.json"),
-                              "--fail-on", "HIGH").returncode, 3)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "awb.json"
+            self.assertEqual(_cli("analyze", "--fixtures", "--json-out", str(out), "--fail-on", "HIGH").returncode, 3)
+            bad_cfg = Path(tmp) / "cfg.json"
+            bad_cfg.write_text("[1, 2]", encoding="utf-8")
+            bad_cfg_res = _cli("analyze", "--fixtures", "--config", str(bad_cfg), "--json-out", str(out))
+            self.assertEqual(bad_cfg_res.returncode, 1)
+            self.assertIn("objeto JSON", bad_cfg_res.stderr)
         bad = _cli("analyze", "--journal", str(HERE / "no-existe.csv"))
         self.assertEqual(bad.returncode, 1)
         self.assertIn("error", bad.stderr)

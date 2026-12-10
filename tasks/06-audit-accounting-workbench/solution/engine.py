@@ -73,7 +73,10 @@ def make_config(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
                 raise InputError(f"{key} no puede ser negativo")
         elif key in _DEC_KEYS:
             try:
-                value = str(Decimal(str(value)))
+                dec = Decimal(str(value))
+                if not dec.is_finite():
+                    raise InvalidOperation("no finito")
+                value = str(dec)
             except InvalidOperation:
                 raise InputError(f"{key} debe ser un número decimal") from None
         else:
