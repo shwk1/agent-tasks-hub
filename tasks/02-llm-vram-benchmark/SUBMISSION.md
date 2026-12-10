@@ -29,6 +29,6 @@ python3 -m unittest discover -s tasks/02-llm-vram-benchmark/solution
   - `vram_peak_mb`: un hilo consulta `nvidia-smi --query-gpu=memory.used` cada 200 ms durante la corrida (suma de todas las GPUs); `null` si no hay `nvidia-smi`.
 - JSON: `timestamp`, `model`, `runs[]`, `summary` (`avg_tps`, `avg_ttft_ms`, `vram_peak_mb`, más `p95_*` y `avg/p95_total_time_ms`). p95 por nearest-rank.
 - Markdown: tabla por corrida + tabla resumen (promedio y p95).
-- Pruebas: 7 tests, incluido un servidor SSE falso en `127.0.0.1` con retardos conocidos (verifica TTFT y conteo de tokens con y sin `usage`).
+- Pruebas: 9 tests, incluido un servidor SSE falso en `127.0.0.1` con retardos conocidos (verifica TTFT, conteo de tokens con y sin `usage`, y bypass de proxy en loopback).
 - Verificado: lectura real de VRAM con `nvidia-smi` en una GPU NVIDIA.
 - **No verificado:** contra un `llama-server`/Ollama real. La VRAM es la de toda la GPU (no por proceso); en AMD/Apple queda `null`.

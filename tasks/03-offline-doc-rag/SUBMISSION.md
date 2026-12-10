@@ -25,6 +25,7 @@ python3 -m unittest discover -s tasks/03-offline-doc-rag/solution
 - Chunks de 40 líneas con 10 de solapamiento (`--chunk-lines`, `--overlap`). Las líneas se numeran como un editor (CRLF/CR normalizados), así que `snippet` es exactamente `líneas[start_line..end_line]` del archivo original (lo comprueba un test).
 - La pregunta se convierte en términos entre comillas unidos por `OR` (sin stopwords, con prefijo), de modo que la sintaxis FTS5 del usuario no se interpreta. Los resultados con rangos solapados del mismo archivo no se repiten.
 - Salida JSON: `question`, `source_root`, `answer`, `results[]` con `file_path` (relativo a `source_root`), `start_line`, `end_line`, `score` (mayor = mejor), `snippet`. Markdown con bloques de código seguros ante backticks.
-- `--llm-url` es opcional: si el LLM falla, avisa en `stderr` y devuelve solo los fragmentos (`answer: null`, `llm_error`).
+- `--llm-url` es opcional: si el LLM falla, avisa en `stderr` y devuelve solo los fragmentos (`answer: null`, `llm_error`). Las peticiones a loopback (`127.0.0.1`/`localhost`/`::1`) evitan `HTTP_PROXY`, y un índice sin metadato `source_root` falla con error explícito.
 - Re-indexar reconstruye el índice completo (no es incremental).
+- Pruebas: 12 tests unitarios verificando indexado, citas exactas, exclusiones, síntesis con servidor local falso y degradación sin LLM.
 - **No verificado:** síntesis con un LLM real (probada contra un servidor falso local). Requiere SQLite con FTS5 (incluido en CPython oficial); sin FTS5 sale con un error claro.
