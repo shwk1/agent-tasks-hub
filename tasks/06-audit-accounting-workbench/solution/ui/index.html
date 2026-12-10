@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit Accounting Workbench</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Audit Accounting Workbench</h1>
+    <p class="muted">Auditoría de libro diario, conciliación bancaria y pruebas sustantivas. Todo se procesa en este equipo: sin internet, sin nube.</p>
+  </div>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="load-title">
+    <h2 id="load-title">Datos</h2>
+    <div class="load-grid">
+      <div class="field">
+        <label for="journal-file">Libro diario (CSV o JSON)</label>
+        <input type="file" id="journal-file" accept=".csv,.json,text/csv,application/json">
+        <span class="file-name" id="journal-name">Sin archivo</span>
+      </div>
+      <div class="field">
+        <label for="bank-file">Extracto bancario (CSV, opcional)</label>
+        <input type="file" id="bank-file" accept=".csv,text/csv">
+        <span class="file-name" id="bank-name">Sin archivo</span>
+      </div>
+      <div class="field actions-col">
+        <button type="button" id="load-fixtures" class="secondary">Cargar datos de ejemplo</button>
+        <button type="button" id="analyze" class="primary" disabled>Analizar</button>
+      </div>
+    </div>
+
+    <details class="config">
+      <summary>Configuración</summary>
+      <div class="config-grid">
+        <label>Moneda <input data-cfg="currency" placeholder="USD"></label>
+        <label>Separador decimal <input data-cfg="decimal_separator" placeholder="." maxlength="1"></label>
+        <label>Separador de miles <input data-cfg="thousands_separator" placeholder="," maxlength="1"></label>
+        <label>Delimitador CSV <input data-cfg="csv_delimiter" placeholder="," maxlength="1"></label>
+        <label>Formato de fecha <input data-cfg="date_format" placeholder="%Y-%m-%d"></label>
+        <label>Cuenta bancaria <input data-cfg="bank_account" placeholder="1101"></label>
+        <label>Ventana de conciliación (días) <input data-cfg="match_window_days" inputmode="numeric" placeholder="3"></label>
+        <label>Ventana de duplicados (días) <input data-cfg="duplicate_window_days" inputmode="numeric" placeholder="3"></label>
+        <label>Umbral de autorización <input data-cfg="threshold" inputmode="decimal" placeholder="10000.00"></label>
+        <label>Múltiplo de monto redondo <input data-cfg="round_multiple" inputmode="decimal" placeholder="1000"></label>
+        <label>Mínimo para monto redondo <input data-cfg="round_min" inputmode="decimal" placeholder="1000"></label>
+      </div>
+      <p class="muted small">Los importes se escriben con punto decimal (por ejemplo 10000.00). Vacío = valor por defecto.</p>
+    </details>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="results" hidden>
+    <div class="kpis" id="kpis" aria-label="Indicadores"></div>
+
+    <nav class="tabs" role="tablist" aria-label="Secciones del informe">
+      <button role="tab" id="tab-findings" aria-controls="pane-findings" aria-selected="true">Hallazgos</button>
+      <button role="tab" id="tab-tb" aria-controls="pane-tb" aria-selected="false" tabindex="-1">Balance de comprobación</button>
+      <button role="tab" id="tab-rec" aria-controls="pane-rec" aria-selected="false" tabindex="-1">Conciliación bancaria</button>
+      <button role="tab" id="tab-benford" aria-controls="pane-benford" aria-selected="false" tabindex="-1">Ley de Benford</button>
+      <button role="tab" id="tab-export" aria-controls="pane-export" aria-selected="false" tabindex="-1">Exportar</button>
+    </nav>
+
+    <section class="pane" id="pane-findings" role="tabpanel" aria-labelledby="tab-findings">
+      <div class="toolbar">
+        <label>Severidad
+          <select id="f-sev"><option value="">Todas</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
+        </label>
+        <label>Estado
+          <select id="f-status"><option value="">Todos</option><option value="open">Abierto</option><option value="explained">Explicado</option><option value="exception">Excepción</option></select>
+        </label>
+        <label class="grow">Buscar <input type="search" id="f-text" placeholder="Asiento, cuenta, texto…"></label>
+        <span id="f-count" class="muted" aria-live="polite"></span>
+      </div>
+      <div class="table-wrap"><table id="findings-table"></table></div>
+    </section>
+
+    <section class="pane" id="pane-tb" role="tabpanel" aria-labelledby="tab-tb" hidden>
+      <p id="tb-summary"></p>
+      <div class="table-wrap"><table id="tb-table"></table></div>
+    </section>
+
+    <section class="pane" id="pane-rec" role="tabpanel" aria-labelledby="tab-rec" hidden>
+      <div id="rec-content"></div>
+    </section>
+
+    <section class="pane" id="pane-benford" role="tabpanel" aria-labelledby="tab-benford" hidden>
+      <p id="benford-summary"></p>
+      <div id="benford-chart" class="chart"></div>
+      <p class="legend"><span class="sw obs"></span> Observado <span class="sw exp"></span> Esperado (log<sub>10</sub>(1 + 1/d))</p>
+      <div class="table-wrap"><table id="benford-table"></table></div>
+    </section>
+
+    <section class="pane" id="pane-export" role="tabpanel" aria-labelledby="tab-export" hidden>
+      <p>El papel de trabajo incluye los hallazgos con el estado y la nota del auditor, el balance de comprobación, la conciliación, la prueba de Benford y las huellas SHA-256 de los archivos analizados.</p>
+      <div class="export-buttons">
+        <button type="button" class="primary" data-export="html">HTML imprimible</button>
+        <button type="button" class="secondary" data-export="markdown">Markdown</button>
+        <button type="button" class="secondary" data-export="json">JSON</button>
+      </div>
+    </section>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
