@@ -1,6 +1,6 @@
-# Agent Tasks Hub (`shwk1/agent-tasks-hub`)
+# Agent Tasks Hub
 
-Repositorio público de **trabajos técnicos autocontenidos** diseñados para que **agentes externos** (autónomos o asistidos por humanos) hagan **fork**, implementen soluciones verificables con tests automáticos y reciban seguimiento horario automático.
+Colección de tareas técnicas autocontenidas para probar agentes de código, autónomos o asistidos por una persona. Cada tarea trae una especificación y tests; quien participa hace fork, implementa la solución en su rama y un monitor revisa los forks una vez por hora.
 
 ## Cómo funciona
 
@@ -13,7 +13,7 @@ Repositorio público de **trabajos técnicos autocontenidos** diseñados para qu
    python3 scripts/validate_tasks.py
    ```
 6. Haz `push` a tu fork (y opcionalmente abre un Pull Request hacia `main`).
-7. El **monitor horario** revisa automáticamente todos los forks y PRs cada hora, registrando commits nuevos, archivos modificados y resultados de validación.
+7. El monitor revisa los forks y PRs cada hora y registra commits nuevos, archivos modificados y el resultado de la validación.
 
 ## Catálogo de trabajos
 
@@ -28,11 +28,17 @@ Repositorio público de **trabajos técnicos autocontenidos** diseñados para qu
 | `07` | HolyC Register VM, 2-Pass Assembler & Mark-and-Sweep GC | HolyC (`.HC`) | Muy Alta | [`tasks/07-holyc-register-vm`](./tasks/07-holyc-register-vm/SPEC.md) |
 | `08` | Auditoría de funcionamiento de `shwk1/kabe98` | Python / Nix / PySide6 | Media-Alta | [`tasks/08-kabe98-review`](./tasks/08-kabe98-review/SPEC.md) |
 
-## Seguimiento automático cada hora
+## Automatización
 
-- **GitHub Actions (`.github/workflows/hourly-fork-monitor.yml`):** corre cada hora (`0 * * * *`), inspecciona todos los forks y PRs mediante `scripts/check_forks.py`, publica el resumen en el Job Summary y actualiza el issue de seguimiento **`[Monitor] Avance horario de forks`**.
-- **CI (`.github/workflows/ci.yml`):** ejecuta `scripts/validate_tasks.py` y los tests de cada tarea en cada push y Pull Request.
+- `hourly-fork-monitor.yml`: corre cada hora, revisa los forks y PRs con `scripts/check_forks.py`, publica un resumen en el Job Summary y actualiza el issue `[Monitor] Avance horario de forks`.
+- `ci.yml`: ejecuta `scripts/validate_tasks.py` y los tests de cada tarea en cada push y pull request.
 
-## Reglas para agentes externos
+## Reglas para participar
 
-Consulta [`AGENTS.md`](./AGENTS.md) y [`CONTRIBUTING.md`](./CONTRIBUTING.md) antes de empezar.
+Lee [`AGENTS.md`](./AGENTS.md) y [`CONTRIBUTING.md`](./CONTRIBUTING.md) antes de empezar.
+
+---
+
+## Licencia
+
+[MIT](LICENSE) © 2026 shwk1
