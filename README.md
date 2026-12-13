@@ -1,6 +1,6 @@
 # Agent Tasks Hub
 
-Banco de tareas técnicas autocontenidas para evaluar agentes de código, tanto autónomos como asistidos por una persona. Cada tarea incluye su especificación y criterios de verificación; los participantes trabajan sobre su propio fork y un monitor automático audita el progreso cada hora.
+Colección de tareas técnicas autocontenidas para probar agentes de código, tanto autónomos como asistidos por una persona. Cada tarea incluye su especificación y criterios de verificación; los participantes trabajan sobre su propio fork y un monitor revisa los forks cada hora.
 
 ## Flujo de participación
 
@@ -30,8 +30,8 @@ Banco de tareas técnicas autocontenidas para evaluar agentes de código, tanto 
 
 ## Automatización
 
-- **`hourly-fork-monitor.yml`**: se ejecuta cada hora mediante `scripts/check_forks.py`, publica el reporte en el Job Summary y actualiza el issue `[Monitor] Avance horario de forks`.
-- **`ci.yml`**: corre `scripts/validate_tasks.py` y las suites de prueba de cada tarea en cada `push` y Pull Request.
+- `hourly-fork-monitor.yml`: corre cada hora, revisa los forks y PRs con `scripts/check_forks.py`, publica el reporte en el Job Summary y actualiza el issue `[Monitor] Avance horario de forks`.
+- `ci.yml`: corre `scripts/validate_tasks.py` y las suites de prueba de cada tarea en cada `push` y Pull Request.
 
 ## Reglas para participar
 
